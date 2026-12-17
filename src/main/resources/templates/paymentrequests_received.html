@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html
+        xmlns:th="http://www.thymeleaf.org"
+        xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+        layout:decorate="~{/layout.html}">
+<head></head>
+<body>
+<div layout:fragment="contents">
+    <section class="paymentReceivedRequestList">
+        <h2>People that you owe</h2>
+        <p id="no_payment_requests_received" th:if="${#lists.isEmpty(paymentRequestsReceived)}">You don't owe anyone anything!</p>
+    </section>
+
+    <div id="payment_requests_received" th:unless="${#lists.isEmpty(paymentRequestsReceived)}">
+        <table>
+            <tr>
+                <th>Who</th>
+                <th>What</th>
+                <th>Due in (days)</th>
+                <th>How Much</th>
+            </tr>
+            <tr th:each="paymentRequest : ${paymentRequestsReceived}">
+                <td th:text="${paymentRequest.personRequestingPayment.name}">Tiisetso</td>
+                <td th:text="${paymentRequest.description}">Lunch</td>
+                <td th:text="${paymentRequest.daysLeftToPay()}">0</td>
+                <td th:text="${paymentRequest.amountToPay}">ZAR 0,00</td>
+                <td>
+                    <form action="/payment.action" method="post">
+                        <input type="hidden" name="expense_id" th:value="${paymentRequest.expense.id}">
+                        <input type="hidden" name="payment_request_id" th:value="${paymentRequest.id}">
+
+                        <span th:if="${paymentRequest.paid}" th:id="paid_1" class="paid-tick">&#10004;</span>
+                        <input th:unless="${paymentRequest.paid}" type="submit" value="Pay">
+                    </form>
+                </td>
+            </tr>
+            <tr id="total">
+                <td colspan="3">Total Unpaid</td>
+                <td id="grand_total" th:text="${totalPaymentRequestsReceived}">ZAR 0,00</td>
+            </tr>
+        </table>
+    </div>
+</div>
+</div>
+</body>
+
+</html>
