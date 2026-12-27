@@ -1,6 +1,6 @@
-package za.co.tiicorp.server;
+package tiicorp.server;
 
-import za.co.tiicorp.controller.*;
+import tiicorp.controller.*;
 
 import static io.javalin.apibuilder.ApiBuilder.get;
 import static io.javalin.apibuilder.ApiBuilder.post;
