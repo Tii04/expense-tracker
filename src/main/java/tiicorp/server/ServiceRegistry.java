@@ -1,4 +1,4 @@
-package za.co.tiicorp.server;
+package tiicorp.server;
 import com.google.common.collect.ClassToInstanceMap;
 import com.google.common.collect.MutableClassToInstanceMap;
 
