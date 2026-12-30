@@ -18,7 +18,7 @@ public class Routes {
     public static final String EXPENSE_ACTION = "/expense.action";
     public static final String NEW_EXPENSES = "/newexpense";
 
-    public static void configure(TiiCorp server) {
+    public static void configure(TiiCorpServer server) {
         server.routes(() -> {
             post(LOGIN_ACTION,  PersonController.login);
             post(EXPENSE_ACTION, ExpensesController.addExpense);
