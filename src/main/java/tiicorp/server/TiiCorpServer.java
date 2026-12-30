@@ -25,7 +25,7 @@ import tiicorp.persistence.PersonDAO;
 import tiicorp.persistence.collectionbased.ExpenseDAOImpl;
 import tiicorp.persistence.collectionbased.PersonDAOImpl;
 
-import javax.imageio.spi.ServiceRegistry;
+//import javax.imageio.spi.ServiceRegistry;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Map;
@@ -38,14 +38,14 @@ import static tiicorp.model.DateHelper.TODAY;
 import static tiicorp.model.DateHelper.TOMORROW;
 import static tiicorp.model.MoneyHelper.amountOf;
 
-public class TiiCorp {
+public class TiiCorpServer {
     public static final String SESSION_USER_KEY = "user";
     private static final String PAGES_DIR = "/html";
     private static final String TEMPLATES_DIR = "/templates/";
 
     private final Javalin appServer;
 
-    public TiiCorp() {
+    public TiiCorpServer() {
         JavalinThymeleaf.configure(templateEngine());
 
         appServer = Javalin.create(config -> {
@@ -56,12 +56,13 @@ public class TiiCorp {
 
         ServiceRegistry.configure(PersonDAO.class, new PersonDAOImpl());
         ServiceRegistry.configure(ExpenseDAO.class, new ExpenseDAOImpl());
+        tiicorp.server.ServiceRegistry.configure(PersonDAO.class, new PersonDAOImpl());
         Routes.configure(this);
         configureExceptionsPage();
     }
 
     public static void main(String[] args) {
-        TiiCorp server = new TiiCorp();
+        TiiCorpServer server = new TiiCorpServer();
         seedDemoData();
         server.start(5050);
     }
