@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org"
-    xmlns:decorate="{/layout.html}">
+      xmlns:decorate="{/layout.html}" xmlns:layout="http://www.w3.org/1999/xhtml">
 
     <head></head>
     <body>
         <div layout:fragment="contents">
             <section class="expenseList">
-                <h2>My expenseList</h2>
-                <a id="add_expense" href="../templates/newexpense.html">Add a new Expense</a>
-                <p th:id="no_expense" th:if="${#lists.isEmpty(expenses)}">You don't have any expenses!</p>
+                <h2>My Expenses</h2>
+                <a id="add_expense" href="/newexpense">Add a new Expense</a>
+                <p th:id="no_expenses" th:if="${#lists.isEmpty(expenses)}">You don't have any expenses!</p>
 
                 <div id="expenses" th:unless="${lists.isEmpty(expenses)}">
                     <table>
@@ -37,7 +37,6 @@
                         <tr id="total">
                             <td colspan="5">Total Expenses</td>
                             <td id="grand_total" th:text="${totalExpenses}">ZAR 0,00</td>
-                        </tr>
                         </tr>
                     </table>
                 </div>
