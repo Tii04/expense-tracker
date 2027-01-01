@@ -1,499 +1,165 @@
 package tiicorp.webtests;
 
+import io.github.bonigarcia.wdm.WebDriverManager;
 import org.jetbrains.annotations.NotNull;
-import tiicorp.model.Expense;
-import tiicorp.model.PaymentRequest;
-import tiicorp.model.Person;
-import tiicorp.persistence.ExpenseDAO;
-import tiicorp.persistence.PersonDAO;
-import tiicorp.server.ServiceRegistry;
-import tiicorp.webtests.pages.*;
+import org.junit.jupiter.api.*;
+import org.openqa.selenium.WebDriver;
+import org.openqa.selenium.chrome.ChromeDriver;
+import org.openqa.selenium.chrome.ChromeOptions;
+import ru.yandex.qatools.ashot.AShot;
+import ru.yandex.qatools.ashot.Screenshot;
+import ru.yandex.qatools.ashot.shooting.ShootingStrategies;
+import tiicorp.server.TiiCorpServer;
+import tiicorp.webtests.pages.AbstractPage;
 
-import javax.money.MonetaryAmount;
+import javax.imageio.ImageIO;
 import java.io.IOException;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.util.Collection;
-import java.util.HashMap;
-import java.util.Map;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Objects;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * This has turned out to be an UGLY! monster of a class.
- * It should be refactored!!
- * Anyway, it manages a single web session for the web tests.
- * It also has a whole bunch of convenient methods for checking what's on pages, etc.
- *
- * NOTE: Code folding regions have been created for easier navigation.
+ * Base class that sets up the browser driver and has common user steps.
  */
-class WebSession {
-    protected final WebTestRunner testRunner;
-    protected final Map<String, ExpenseOnPage> expensesOnPage = new HashMap<>();
-    protected final Map<String, PaymentRequestOnPage> paymentRequestsOnPage = new HashMap<>();
-    protected LoginPage loginPage;
-    protected ExpensesPage expensesPage;
-    protected PaymentRequestsSentPage paymentRequestsSentPage;
-    protected ExpenseForm expensePage;
-    protected String email;
-    protected PaymentRequestForm paymentRequestPage;
-    private PaymentRequestsReceivedPage paymentRequestsReceivedPage;
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+public abstract class WebTestRunner {
+    protected TiiCorpServer server;
+    protected String baseUrl;
+    protected ChromeDriver driver;
+    protected AShot aShot;
 
-    //region General
+    // set up the screenshot directory
+    Path screenshotDirectory;
 
-    /**
-     * Setup the session.
-     * @param testRunner The test runner for this session
-     */
-    public WebSession(WebTestRunner testRunner) {
-        this.testRunner = testRunner;
-        loginPage = new LoginPage(testRunner);
-    }
-
-    /**
-     * Take a screenshot
-     * @param path the filename of the screenshot
-     * @return This web session
-     * @throws IOException The screenshot could not be saved
-     */
-    public WebSession takeScreenshot(String path) throws IOException {
-        testRunner.takeScreenshot(path);
-        return this;
-    }
-
-    /**
-     * Open a page
-     * @param page The page to open
-     * @return This web session
-     */
-    public WebSession open(AbstractPage page) {
-        page.open();
-        return this;
-    }
-    //endregion
-
-    //region Login and logout
-
-    /**
-     * Open the login page
-     * @return this web session
-     */
-    public WebSession openLoginPage() {
-        loginPage.open();
-        return this;
-    }
-
-    /**
-     * Login to the app
-     * @param email the email of the user logging in
-     * @return this web session
-     */
-    public WebSession login(String email) {
-        this.email = email;
-        expensesPage = loginPage.loginUser(email);
-        return this;
-    }
-
-    /**
-     * Check that the browser is on the login page
-     * @return this web session
-     */
-    public WebSession shouldBeOnLoginPage() {
-        testRunner.shouldBeOnPage(loginPage);
-        return this;
-    }
-
-    /**
-     * Logout
-     * @return this web session
-     */
-    public WebSession logout() {
-        loginPage = expensesPage.logout();
-        return this;
-    }
-    //endregion
-
-    //region PaymentRequestsReceived page
-
-    /**
-     * Check that there aren't any payments received
-     * @return this web session
-     */
-    public WebSession shouldHaveNoPaymentsRequestReceived() {
-        assertThat(paymentRequestsReceivedPage.haveNoPaymentRequestsReceived()).isTrue();
-        return this;
-    }
-    //endregion
-
-    //region Expense form
-
-    /**
-     * Check that the browser is on the page to capture an expense
-     * @return this web session
-     */
-    public WebSession shouldBeOnCaptureExpensePage() {
-        testRunner.shouldBeOnPage(expensePage);
-        return this;
-    }
-
-    /**
-     * Fill out the expense form
-     * @param description the description of the expense
-     * @param amount the amount
-     * @param date the date
-     * @return this web session
-     */
-    public WebSession fillExpenseForm(String description, MonetaryAmount amount, LocalDate date) {
-        expensePage.fillExpenseForm(description, amount, date);
-        return this;
-    }
-
-    /**
-     * Submit the expense form
-     * @return this web session
-     */
-    public WebSession submitExpenseForm() {
-        expensesPage = expensePage.submitExpenseForm();
-        return this;
-    }
-    //endregion
-
-    //region Expenses page
-    /**
-     * The expenses page should have the email address displayed
-     * @return this web session
-     */
-    public WebSession shouldHaveEmailAddressDisplayed() {
-        assertThat(expensesPage.userEmail()).isEqualTo(email);
-        return this;
-    }
-
-    /**
-     * the browser should be on the expenses page
-     * @return this web session
-     */
-    public WebSession shouldBeOnExpensesPage() {
-        refreshExpensesOnPage();
-        testRunner.shouldBeOnPage(expensesPage);
-        return this;
-    }
-
-    /**
-     * The page should have the logout link displayed
-     * @return this web session
-     */
-    public WebSession shouldHaveLogoutLinkDisplayed() {
-        String name = getNameFromEmail(email);
-        assertThat(expensesPage.logoutText()).isEqualTo("Logout " + name);
-        return this;
-    }
-
-    /**
-     * There should not be any expenses
-     * @return this web session
-     */
-    public WebSession shouldHaveNoExpenses() {
-        assertThat(expensesPage.hasNoExpenses()).isTrue();
-        return this;
-    }
-
-    /**
-     * There should be an expense with a specific description
-     * @param expenseDescription the description of the expense
-     * @return this web session
-     */
-    public WebSession shouldHaveExpense(String expenseDescription) {
-        ExpenseOnPage e = findExpenseOnPage(expenseDescription);
-        verifyExpense(e.row, e.description, e.amount, e.date);
-        return this;
-    }
-
-    /**
-     * This method is used to refresh expenses for the person logged in.
-     * It is used to manage state between page transitions.
-     * Bit ugly, but it works.
-     */
-    public void refreshExpensesOnPage() {
-        Person p = ServiceRegistry.lookup(PersonDAO.class).findPersonByEmail(email).orElseThrow();
-        Collection<Expense> expenses = ServiceRegistry.lookup(ExpenseDAO.class).findExpensesForPerson(p);
-        this.expensesOnPage.clear();
-        for (Expense e : expenses) {
-            addAnExpenseOnPage(new ExpenseOnPage(e));
+    {
+        try {
+            screenshotDirectory = Paths.get("target", "screenshots");
+            if (!Files.exists(screenshotDirectory)) Files.createDirectory(screenshotDirectory);
+        } catch (IOException e) {
+            e.printStackTrace();
         }
     }
 
-    /**
-     * chekc the grand total on the expenses page
-     * @param amount The amount expected
-     * @return this web session
-     */
-    public WebSession expensesGrandTotalShouldBe(MonetaryAmount amount) {
-        assertThat(expensesPage.grandTotal()).isEqualTo(amount);
-        return this;
+    // each test can specify their own tests data
+    protected abstract void setupTestData();
+
+    @BeforeAll
+    void startServer() {
+        server = new TiiCorpServer();
+        server.start(0);
+        baseUrl = "http://localhost:" + server.port();
+        setupTestData();
+    }
+
+    @AfterEach
+    void kill() {
+        driver.quit();
+    }
+
+    @BeforeEach
+    void start() {
+        WebDriverManager.chromedriver().setup();
+        WebDriverManager.firefoxdriver();
+        ChromeOptions options = new ChromeOptions();
+        options.addArguments("--no-sandbox"); // necessary for grading environment
+        options.addArguments("--headless");
+        options.addArguments("--disable-gpu");
+        options.addArguments("--start-maximized");
+        options.addArguments("--start-fullscreen");
+        driver = new ChromeDriver(options);
+        aShot = new AShot().shootingStrategy(ShootingStrategies.viewportPasting(500));
+    }
+
+    @AfterAll
+    void stopServer() {
+        server.stop();
+    }
+
+    public WebDriver driver() {
+        return driver;
     }
 
     /**
-     * Click on the link to capture a new expense
-     * @return this web session
+     * Tell the browser to go to a specific page
+     *
+     * @param page the page
      */
-    public WebSession clickOnCaptureExpense() {
-        expensePage = expensesPage.captureExpense();
-        return this;
+    public void navigateTo(AbstractPage page) {
+        driver.get(appUrl(page.path()));
     }
 
     /**
-     * Click on the link for a specific expense
-     * @param description the description of the expense
-     * @return this session
+     * Get the full URL for a page, including protocol, server, port, etc.
+     *
+     * @param pageUrl the url of the page
+     * @return the full URL of the page
      */
-    public WebSession clickOnExpense(String description) {
-        ExpenseOnPage e = findExpenseOnPage(description);
-        paymentRequestPage = expensesPage.clickOnExpense(e.row);
-        return this;
+    protected String appUrl(String pageUrl) {
+        return baseUrl + pageUrl;
     }
 
-    private void verifyExpense(String row, String description, MonetaryAmount amount, LocalDate date) {
-        assertThat(expensesPage.expenseDescription(row)).isEqualTo(description);
-        assertThat(expensesPage.expenseAmount(row)).isEqualTo(amount.toString());
-        assertThat(expensesPage.expenseDate(row)).isEqualTo(DateTimeFormatter.ISO_LOCAL_DATE.format(date));
+    /**
+     * Check that the browser is on the correct page
+     *
+     * @param page The expected page
+     */
+    public void shouldBeOnPage(AbstractPage page) {
+        assertThat(currentPath()).isEqualToIgnoringCase(page.path());
+    }
+
+    /**
+     * Take a screenshot of the webpage
+     *
+     * @param filename filename of the image
+     * @throws IOException could not write the file
+     */
+    protected void takeScreenshot(String filename) throws IOException {
+        Path destinationFile = createScreenshotFile(filename);
+        Screenshot shot = aShot.takeScreenshot(driver);
+        ImageIO.write(shot.getImage(), "PNG", destinationFile.toFile());
+    }
+
+    /**
+     * Get the path and query string from a full URI
+     *
+     * @param uri the URI to check
+     * @return the path and query string of the URI
+     */
+    protected String pathAndQueryString(String uri) {
+        try {
+            URI currentUri = new URI(uri);
+            if (Objects.isNull(currentUri.getQuery())) {
+                return currentUri.getPath();
+            } else {
+                return currentUri.getPath() + "?" + currentUri.getQuery();
+            }
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("Could not parse [ " + driver.getCurrentUrl() + " ] to valid URI");
+        }
+    }
+
+    private String currentPath() {
+        return pathAndQueryString(driver.getCurrentUrl());
+    }
+
+    private Path createScreenshotFile(String filename) throws IOException {
+        Path testDirectory = getTestScreenshotDirectory();
+        return Paths.get(testDirectory.toFile().getPath(), filename + ".png");
     }
 
     @NotNull
-    private String getNameFromEmail(String email) {
-        String namePart = email.split("@")[0];
-        return namePart.substring(0, 1).toUpperCase() + namePart.substring(1);
+    private Path getTestScreenshotDirectory() throws IOException {
+        String currentTest = Arrays.stream(Thread.currentThread().getStackTrace())
+                .filter(e -> e.getClassName().equals(getClass().getCanonicalName()))
+                .findFirst().map(StackTraceElement::getMethodName).orElseThrow();
+        Path testDirectory = Paths.get(screenshotDirectory.toFile().getPath(), currentTest);
+        if (!Files.exists(testDirectory)) Files.createDirectory(testDirectory);
+        return testDirectory;
     }
-
-    private ExpenseOnPage findExpenseOnPage(String description) {
-        return expensesOnPage.get(description);
-    }
-
-    private void addAnExpenseOnPage(ExpenseOnPage e) {
-        expensesOnPage.put(e.description, e);
-    }
-
-    private void refreshPaymentRequestsOnPage(ExpenseOnPage expenseOnPage) {
-        Person p = ServiceRegistry.lookup(PersonDAO.class)
-                .findPersonByEmail(email)
-                .orElseThrow();
-        Collection<Expense> expenses = ServiceRegistry.lookup(ExpenseDAO.class).findExpensesForPerson(p);
-        Expense lunch = expenses.stream()
-                .filter(e -> e.getDescription().equals(expenseOnPage.description))
-                .findFirst()
-                .orElseThrow();
-        paymentRequestsOnPage.clear();
-        lunch.listOfPaymentRequests().stream().forEach(this::addAPaymentRequestOnPage);
-    }
-    //endregion
-
-    //region PaymentRequest form
-
-    /**
-     * Click on the link for the payment requests page
-     * @return this web session
-     */
-    public WebSession clickOnExpensesLinkOnPaymentRequestPage() {
-        expensesPage = paymentRequestPage.expenses();
-        return this;
-    }
-
-    /**
-     * there should be a payment request on the page
-     * @param name the name of the person
-     * @return this web session
-     */
-    public WebSession shouldHavePaymentRequest(String name) {
-        PaymentRequestOnPage p = findPaymentRequestOnPage(name);
-        verifyPaymentRequest(p);
-        return this;
-    }
-
-    /**
-     * Fill the payment request form
-     * @param email The email of the person
-     * @param amount The amount
-     * @param date The due date
-     * @return this web session
-     */
-    public WebSession fillPaymentRequestForm(String email, MonetaryAmount amount, LocalDate date) {
-        paymentRequestPage.fillForm(email, amount, date);
-        return this;
-    }
-
-    /**
-     * Submit the payment request form
-     * @return this web session
-     */
-    public WebSession submitPaymentRequestForm() {
-        paymentRequestPage = paymentRequestPage.submitForm();
-        return this;
-    }
-
-    /**
-     * The browser should be on the payment request page for a specific expense
-     * @param description the description of the expense
-     * @return this web session
-     */
-    public WebSession shouldBeOnPaymentRequestPage(String description) {
-        testRunner.shouldBeOnPage(paymentRequestPage);
-        ExpenseOnPage e = findExpenseOnPage(description);
-
-        assertThat(paymentRequestPage.expenseDescription()).isEqualTo(e.description);
-        assertThat(paymentRequestPage.expenseDate()).isEqualTo(e.date);
-        assertThat(paymentRequestPage.expenseAmount()).isEqualTo(e.amount);
-        refreshPaymentRequestsOnPage(e);
-        return this;
-    }
-
-    private void addAPaymentRequestOnPage(PaymentRequest p) {
-        PaymentRequestOnPage paymentRequestOnPage = new PaymentRequestOnPage(p);
-        paymentRequestsOnPage.put(paymentRequestOnPage.name, paymentRequestOnPage);
-    }
-
-    private void verifyPaymentRequest(PaymentRequestOnPage p) {
-        assertThat(paymentRequestPage.priorPaymentRequestName(p.row)).isEqualTo(p.name);
-        assertThat(paymentRequestPage.priorPaymentRequestAmount(p.row)).isEqualTo(p.amount);
-        assertThat(paymentRequestPage.priorPaymentRequestDate(p.row)).isEqualTo(p.date);
-    }
-
-    private PaymentRequestOnPage findPaymentRequestOnPage(String name) {
-        return paymentRequestsOnPage.get(name);
-    }
-    //endregion
-
-    //region PaymentRequestsSent page
-    /**
-     * Check that the browser is on the PaymentRequests sent page
-     * @return this web session
-     */
-    public WebSession shouldBeOnPaymentRequestsSentPage() {
-        testRunner.shouldBeOnPage(paymentRequestsSentPage);
-        return this;
-    }
-
-    /**
-     * There should be no payment requests sent
-     * @return this web session
-     */
-    public WebSession shouldHaveNoPaymentRequestsSent() {
-        assertThat(paymentRequestsSentPage.haveNoPaymentRequestsSent()).isTrue();
-        return this;
-    }
-
-    /**
-     * Click on the payment requests sent link
-     * @return this web session
-     */
-    public WebSession clickOnPaymentRequestsSent() {
-        paymentRequestsSentPage = expensesPage.viewPaymentRequestsSent();
-        return this;
-    }
-
-    /**
-     * Check the grand total on the payment requests sent page
-     * @param amount the expected amount
-     * @return this web session
-     */
-    public WebSession paymentRequestsSentGrandTotalShouldBe(MonetaryAmount amount) {
-        assertThat(paymentRequestsSentPage.grandTotal()).isEqualTo(amount);
-        return this;
-    }
-    //endregion
-
-    //region PaymentRequestsReceived page
-    /**
-     * The browser should be on the payment requests received page
-     * @return this web session
-     */
-    public WebSession shouldBeOnPaymentRequestsReceivedPage() {
-        testRunner.shouldBeOnPage(paymentRequestsReceivedPage);
-        return this;
-    }
-
-    /**
-     * There should be no payment requests received
-     * @return this web session
-     */
-    public WebSession shouldHaveNoPaymentRequestsReceived() {
-        assertThat(paymentRequestsReceivedPage.haveNoPaymentRequestsReceived()).isTrue();
-        return this;
-    }
-
-    /**
-     * Click on the payment requests received link
-     * @return this web session
-     */
-    public WebSession clickOnPaymentRequestsReceived() {
-        paymentRequestsReceivedPage = expensesPage.viewPaymentRequestsReceived();
-        return this;
-    }
-
-    /**
-     * Check the grand total on the payment requests received page
-     * @param amount the expected amount
-     * @return this web session
-     */
-    public WebSession paymentRequestsReceivedGrandTotalShouldBe(MonetaryAmount amount) {
-        assertThat(paymentRequestsReceivedPage.grandTotal()).isEqualTo(amount);
-        return this;
-    }
-
-    /**
-     * Pay the payment request
-     * @return this web session
-     */
-    public WebSession payPaymentRequest() {
-        paymentRequestsReceivedPage = paymentRequestsReceivedPage.submitPaymentForm();
-        return this;
-    }
-
-    /**
-     * Check that the payment request has been paid
-     * @return this web session
-     */
-    public WebSession paymentRequestsReceivedShouldBePaid() {
-        assertThat(paymentRequestsReceivedPage.paymentRequestPaid()).isTrue();
-        return this;
-    }
-
-    /**
-     * Click on the payment requests received link
-     * @return this web session
-     */
-    public WebSession clickOnExpensesLinkOnPaymentRequestsReceivedPage() {
-        expensesPage = paymentRequestsReceivedPage.expenses();
-        return this;
-    }
-
-    //endregion
-
-    //region Rudimentary view model classes
-    private class ExpenseOnPage {
-        public final String row;
-        public final String description;
-        public final MonetaryAmount amount;
-        public final LocalDate date;
-
-        public ExpenseOnPage(Expense expense) {
-            this.row = expense.getId().toString();
-            this.description = expense.getDescription();
-            this.date = expense.getDate();
-            this.amount = expense.getAmount();
-        }
-    }
-
-    private class PaymentRequestOnPage {
-        public final String row;
-        public final String name;
-        public final MonetaryAmount amount;
-        public final LocalDate date;
-
-        public PaymentRequestOnPage(PaymentRequest p) {
-            this.row = p.getId().toString();
-            this.name = p.getPersonWhoShouldPayBack().getName();
-            this.amount = p.getAmountToPay();
-            this.date = p.getDueDate();
-        }
-    }
-    //endregion
 }
