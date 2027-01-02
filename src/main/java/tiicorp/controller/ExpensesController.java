@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 public class ExpensesController {
 
@@ -32,7 +33,7 @@ public class ExpensesController {
         Collection<Expense> expenses = expensesDAO.findExpensesForPerson(personLoggedIn)
                 .stream()
                 .filter(expense -> !expense.isFullyPaidByOthers())
-                .toList();
+                .collect(Collectors.toList());
         MonetaryAmount totalExpenses = expenses.stream()
                 .map(Expense::amountLessPaymentsReceived)
                 .reduce(MonetaryFunctions.sum())
