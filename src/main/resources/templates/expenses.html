@@ -1,6 +1,8 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org"
-      xmlns:decorate="{/layout.html}" xmlns:layout="http://www.w3.org/1999/xhtml">
+<html
+        xmlns:th="http://www.thymeleaf.org"
+        xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+        layout:decorate="~{/layout.html}">
 
     <head></head>
     <body>
@@ -10,7 +12,7 @@
                 <a id="add_expense" href="/newexpense">Add a new Expense</a>
                 <p th:id="no_expenses" th:if="${#lists.isEmpty(expenses)}">You don't have any expenses!</p>
 
-                <div id="expenses" th:unless="${lists.isEmpty(expenses)}">
+                <div id="expenses" th:unless="${#lists.isEmpty(expenses)}">
                     <table>
                         <tr>
                             <th>When</th>
